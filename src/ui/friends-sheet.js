@@ -4,11 +4,11 @@ import { el } from './dom.js';
 
 const spacedCode = (code) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
-function header(onClose) {
+function header(title, onClose) {
   return el('header', { className: 'friends__head' }, [
     el('div', {}, [
       el('p', { className: 'eyebrow', text: 'Grupo privado' }),
-      el('h2', { className: 'friends__title', text: 'Amigos' }),
+      el('h2', { className: 'friends__title', text: title }),
     ]),
     el('button', { className: 'icon-button', type: 'button', 'aria-label': 'Cerrar', text: '×', onClick: onClose }),
   ]);
@@ -164,9 +164,35 @@ function memberRow(member, on) {
   ]);
 }
 
+function renameForm(state, on) {
+  const input = el('input', {
+    className: 'friends__input',
+    value: state.groupName ?? '',
+    maxlength: '40',
+    placeholder: 'Por ejemplo: Los de siempre',
+    'aria-label': 'Nombre del grupo',
+  });
+  const form = el('form', { className: 'friends__rename' }, [
+    input,
+    el('div', { className: 'friends__editor-actions' }, [
+      action('Cancelar', on.cancelRename, 'ghost', state.busy),
+      el('button', { className: 'friends__button friends__button--primary', type: 'submit', text: 'Guardar', disabled: state.busy }),
+    ]),
+  ]);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    on.saveGroupName(input.value);
+  });
+  queueMicrotask(() => input.focus());
+  return form;
+}
+
 function inGroupView(state, on) {
   const others = state.roster;
   return [
+    state.renaming
+      ? renameForm(state, on)
+      : action(state.groupName ? 'Cambiar el nombre del grupo' : 'Ponle nombre al grupo', on.renameGroup, 'link', state.busy),
     el('div', { className: 'friends__group' }, [
       el('span', { className: 'friends__label', text: 'Código' }),
       el('strong', { className: 'friends__group-code', text: spacedCode(state.group) }),
@@ -213,7 +239,7 @@ const VIEWS = {
 export function renderFriendsSheet(root, state, on) {
   const signedIn = SIGNED_IN.has(state.phase) && state.profile;
   const children = [
-    header(on.close),
+    header(state.phase === 'inGroup' && state.groupName ? state.groupName : 'Amigos', on.close),
     ...(signedIn && state.editing
       ? profileEditor(state, on)
       : [signedIn && meRow(state, on), ...VIEWS[state.phase](state, on)]),

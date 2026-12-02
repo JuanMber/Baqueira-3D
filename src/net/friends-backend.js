@@ -5,6 +5,7 @@
 //   users/{uid}/group                 the one group this account belongs to
 //   users/{uid}/profile               chosen name and avatar ({name, photo?})
 //   groups/{code}/created             set once by whoever creates the group; lets people check a code
+//   groups/{code}/name                optional name any member can change
 //   groups/{code}/members/{uid}       copy of the profile; membership is what grants access
 //   groups/{code}/positions/{uid}     last position shared today
 import { initializeApp } from 'firebase/app';
@@ -102,10 +103,11 @@ export function createFriendsBackend(config) {
 
     /**
      * Listens to the group. Returns a function that stops listening.
-     * @param {{onMembers: Function, onPositions: Function, onError: Function}} handlers raw snapshots
+     * @param {{onName: Function, onMembers: Function, onPositions: Function, onError: Function}} handlers raw snapshots
      */
-    watchGroup(code, { onMembers, onPositions, onError }) {
+    watchGroup(code, { onName, onMembers, onPositions, onError }) {
       const stops = [
+        onValue(at(`groups/${code}/name`), (snapshot) => onName(snapshot.val()), onError),
         onValue(at(`groups/${code}/members`), (snapshot) => onMembers(snapshot.val()), onError),
         onValue(at(`groups/${code}/positions`), (snapshot) => onPositions(snapshot.val()), onError),
       ];
@@ -118,6 +120,8 @@ export function createFriendsBackend(config) {
       if (Number.isFinite(ele)) value.ele = ele;
       return set(at(`groups/${code}/positions/${uid()}`), value);
     },
+    /** @param {string|null} name null removes it */
+    setGroupName: (code, name) => (name ? set(at(`groups/${code}/name`), name) : remove(at(`groups/${code}/name`))),
     unpublish: (code) => remove(at(`groups/${code}/positions/${uid()}`)),
     /** Deletes someone's position from a previous day (allowed by the rules after 12 h). */
     purge: (code, otherUid) => remove(at(`groups/${code}/positions/${otherUid}`)),

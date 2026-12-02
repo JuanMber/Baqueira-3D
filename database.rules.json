@@ -9,11 +9,19 @@
         },
         "profile": {
           ".validate": "newData.hasChildren(['name'])",
-          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
-          "photo": { ".validate": "newData.isString() && newData.val().length <= 30000 && (newData.val().matches(/^https:\\/\\/[a-z0-9-]+\\.googleusercontent\\.com\\//) || newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/webp;base64,'))" },
-          "$other": { ".validate": false }
+          "name": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+          },
+          "photo": {
+            ".validate": "newData.isString() && newData.val().length <= 30000 && (newData.val().matches(/^https:\\/\\/[a-z0-9-]+\\.googleusercontent\\.com\\//) || newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/webp;base64,'))"
+          },
+          "$other": {
+            ".validate": false
+          }
         },
-        "$other": { ".validate": false }
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "groups": {
@@ -24,14 +32,25 @@
           ".write": "auth != null && !data.exists()",
           ".validate": "newData.val() === now"
         },
+        "name": {
+          ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
+          ".write": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
         "members": {
           ".read": "auth != null && data.child(auth.uid).exists()",
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (newData.parent().parent().child('created').exists() && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('group').val() === $code))",
             ".validate": "newData.hasChildren(['name'])",
-            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
-            "photo": { ".validate": "newData.isString() && newData.val().length <= 30000 && (newData.val().matches(/^https:\\/\\/[a-z0-9-]+\\.googleusercontent\\.com\\//) || newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/webp;base64,'))" },
-            "$other": { ".validate": false }
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "photo": {
+              ".validate": "newData.isString() && newData.val().length <= 30000 && (newData.val().matches(/^https:\\/\\/[a-z0-9-]+\\.googleusercontent\\.com\\//) || newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/webp;base64,'))"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "positions": {
@@ -39,14 +58,26 @@
           "$uid": {
             ".write": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists() && (auth.uid === $uid || (!newData.exists() && data.child('t').val() < now - 43200000))",
             ".validate": "newData.hasChildren(['lon', 'lat', 't'])",
-            "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
-            "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
-            "ele": { ".validate": "newData.isNumber()" },
-            "t": { ".validate": "newData.val() === now" },
-            "$other": { ".validate": false }
+            "lon": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "ele": {
+              ".validate": "newData.isNumber()"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
-        "$other": { ".validate": false }
+        "$other": {
+          ".validate": false
+        }
       }
     }
   }

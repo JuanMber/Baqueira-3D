@@ -61,7 +61,7 @@ const isCancelled = (error) =>
   error?.code === 'auth/popup-closed-by-user' || error?.code === 'auth/cancelled-popup-request';
 
 // State that changes on its own (positions, clock); everything else comes from the user.
-const DATA_KEYS = new Set(['members', 'positions', 'tick', 'roster']);
+const DATA_KEYS = new Set(['members', 'positions', 'tick', 'roster', 'groupName']);
 
 /** What the group sees: the saved profile, or the Google name and photo by default. */
 function profileOf(saved, user) {
@@ -130,6 +130,8 @@ export function createFriends({ root, button, config, data, store, view, invite,
     profile: null, // {name, photo}: what the group sees
     editing: false,
     draft: null, // profile being edited
+    groupName: null,
+    renaming: false,
     sharing: false,
     paused: false,
     busy: false,
@@ -158,7 +160,8 @@ export function createFriends({ root, button, config, data, store, view, invite,
     button.dataset.count = visible > 0 ? String(visible) : '';
     // While the profile form is open, live updates must not rebuild it under the user's fingers.
     const onlyData = Object.keys(patch).every((key) => DATA_KEYS.has(key));
-    if (state.open && !(state.editing && onlyData)) renderFriendsSheet(root, state, handlers);
+    const typing = state.editing || state.renaming;
+    if (state.open && !(typing && onlyData)) renderFriendsSheet(root, state, handlers);
   }
 
   /** Runs an action against Firebase, showing its failure in the sheet. */
@@ -226,6 +229,7 @@ export function createFriends({ root, button, config, data, store, view, invite,
     stopWatching?.();
     purged.clear();
     stopWatching = backend.watchGroup(group, {
+      onName: (raw) => update({ groupName: cleanName(raw) }),
       onMembers: (raw) => update({ members: readMembers(raw) }),
       onPositions,
       onError: (error) => update({ error: errorText(error) }),
@@ -242,7 +246,14 @@ export function createFriends({ root, button, config, data, store, view, invite,
     const unpublished = stopSharing({ keepIntent: false });
     stopWatching?.();
     stopWatching = null;
-    update({ group: null, members: [], positions: [], phase: state.user ? 'noGroup' : 'signedOut' });
+    update({
+      group: null,
+      groupName: null,
+      renaming: false,
+      members: [],
+      positions: [],
+      phase: state.user ? 'noGroup' : 'signedOut',
+    });
     return unpublished;
   }
 
@@ -317,6 +328,14 @@ export function createFriends({ root, button, config, data, store, view, invite,
         await stopGroup();
         await backend.leaveGroup(group);
       }),
+    renameGroup: () => update({ renaming: true, error: null }),
+    cancelRename: () => update({ renaming: false, error: null }),
+    saveGroupName: (input) =>
+      run(async () => {
+        const name = cleanName(input);
+        await backend.setGroupName(state.group, name);
+        update({ groupName: name, renaming: false });
+      }),
     editProfile: () => update({ editing: true, draft: state.profile, error: null }),
     cancelProfile: () => update({ editing: false, draft: null, error: null }),
     // Typing only updates the draft: re-rendering would move the caret.
@@ -342,7 +361,8 @@ export function createFriends({ root, button, config, data, store, view, invite,
       run(async () => {
         const url = `${window.location.origin}${window.location.pathname}?grupo=${state.group}`;
         if (navigator.share) {
-          await navigator.share({ title: 'Únete a mi grupo en el mapa', url }).catch((error) => {
+          const title = state.groupName ? `Únete a «${state.groupName}» en el mapa` : 'Únete a mi grupo en el mapa';
+          await navigator.share({ title, url }).catch((error) => {
             if (error?.name !== 'AbortError') throw error;
           });
           return;

@@ -393,3 +393,20 @@
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
+
+/* Group name */
+.friends__head + .friends__button--link {
+  margin-top: var(--space-1);
+}
+
+.friends__rename {
+  margin-top: var(--space-3);
+}
+
+.friends__rename .friends__input {
+  width: 100%;
+}
+
+.friends__rename .friends__editor-actions {
+  margin-top: var(--space-2);
+}
