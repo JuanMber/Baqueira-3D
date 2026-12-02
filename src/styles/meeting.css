@@ -1,0 +1,101 @@
+/* The group's meeting place: a champagne pin that stays on the map at every zoom. */
+.meeting-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 12px 4px 4px;
+  /* Only the star takes taps: drags and pinches over the label still move the map. */
+  pointer-events: none;
+  color: #2b2210;
+  white-space: nowrap;
+  background: linear-gradient(135deg, #fff7dc, #f1d98a 55%, #d9b45a);
+  border: 2px solid #2b2210;
+  border-radius: var(--pill);
+  box-shadow: 0 0 0 4px rgb(241 217 138 / 0.45), var(--shadow-key);
+  /* The star sits over the spot and the name runs to the right, so a friend's avatar there
+     (drawn above, centred on the spot) leaves the name readable. */
+  translate: -20px calc(-100% - 10px);
+  transition: box-shadow var(--fast) var(--ease), scale var(--fast) var(--ease);
+}
+
+/* Stem down to the exact spot */
+.meeting-pin::after {
+  content: '';
+  position: absolute;
+  bottom: -12px;
+  left: 19px;
+  width: 2px;
+  height: 10px;
+  background: #2b2210;
+}
+
+.meeting-pin:hover {
+  box-shadow: 0 0 0 6px rgb(241 217 138 / 0.6), var(--shadow-key);
+  scale: 1.04;
+}
+
+.meeting-pin__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 1rem;
+  color: #f1d98a;
+  pointer-events: auto;
+  cursor: pointer;
+  background: #2b2210;
+  border-radius: 50%;
+}
+
+.meeting-pin__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  text-align: left;
+}
+
+.meeting-pin__name {
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.meeting-pin__note {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meeting-pin {
+    transition: none;
+  }
+}
+
+/* Shortcut in the "Amigos" sheet */
+.friends__meeting {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  color: #2b2210;
+  background: linear-gradient(135deg, #fff7dc, #f1d98a);
+  border: 1px solid #d9b45a;
+  border-radius: var(--radius-sm);
+}
+
+.friends__meeting .row__detail {
+  color: #5c4a1e;
+}
+
+.friends__meeting:hover {
+  border-color: #2b2210;
+}

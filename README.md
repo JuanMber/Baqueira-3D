@@ -34,12 +34,16 @@ Cada cambio en la rama `main` se publica solo en GitHub Pages mediante `.github/
 
 Cada persona entra con su cuenta de Google, crea un grupo o se une con un código (o con el enlace `?grupo=CÓDIGO`) y decide si comparte su posición. Mientras comparte y está dentro del mapa, su posición se envía al grupo. El grupo ve la última posición hasta medianoche o hasta que deje de compartir. Con la app cerrada o la pantalla bloqueada no se actualiza: es una web, no una app nativa.
 
-Usa un único proyecto de Firebase (plan Spark, gratuito) compartido con Valtho 3D. Para activarlo:
+Cada persona elige su nombre y su avatar («Editar» en el panel). La foto se recorta y reduce en el propio móvil a 128 px y se guarda en la base de datos (unos 3–8 KB): el plan gratuito de Firebase no incluye almacenamiento de archivos.
+
+El **punto de quedada** del grupo (`MEETING_POINT` en `src/site.js`, ahora el Moët Winter Lounge) se destaca siempre en el mapa y en el panel, que indica quién está allí.
+
+Usa el proyecto de Firebase `mapas-esqui-3d` (plan Spark, gratuito). Para montarlo de cero:
 
 1. En [console.firebase.google.com](https://console.firebase.google.com) crea un proyecto (Google Analytics no hace falta).
 2. **Authentication → Método de inicio de sesión → Google**: actívalo.
 3. **Authentication → Configuración → Dominios autorizados**: añade `juanmber.github.io`.
-4. **Realtime Database → Crear base de datos** (ubicación europea, modo bloqueado). En la pestaña **Reglas**, pega el contenido de `database.rules.json` y publica.
+4. **Realtime Database → Crear base de datos** (ubicación europea, modo bloqueado). En la pestaña **Reglas**, pega el contenido de `database.rules.json` y publica. **Cada vez que cambie ese fichero hay que volver a publicarlo en la consola**, antes de publicar la web.
 5. **Configuración del proyecto → Tus apps → Web (`</>`)**: registra una app y copia el objeto `firebaseConfig` en `src/net/firebase-config.js` (`FIREBASE_CONFIG`). Son identificadores públicos; la protección la dan las reglas.
 
 Mientras `FIREBASE_CONFIG` sea `null`, el botón «Amigos» no aparece. El plan gratuito admite 100 conexiones simultáneas.

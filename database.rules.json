@@ -7,6 +7,12 @@
         "group": {
           ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/) && (!data.exists() || data.val() === newData.val() || !root.child('groups').child(data.val()).child('members').child(auth.uid).exists())"
         },
+        "profile": {
+          ".validate": "newData.hasChildren(['name'])",
+          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "photo": { ".validate": "newData.isString() && newData.val().length <= 30000 && (newData.val().matches(/^https:\\/\\/[a-z0-9-]+\\.googleusercontent\\.com\\//) || newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/webp;base64,'))" },
+          "$other": { ".validate": false }
+        },
         "$other": { ".validate": false }
       }
     },
@@ -22,7 +28,10 @@
           ".read": "auth != null && data.child(auth.uid).exists()",
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (newData.parent().parent().child('created').exists() && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('group').val() === $code))",
-            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            ".validate": "newData.hasChildren(['name'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "photo": { ".validate": "newData.isString() && newData.val().length <= 30000 && (newData.val().matches(/^https:\\/\\/[a-z0-9-]+\\.googleusercontent\\.com\\//) || newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/webp;base64,'))" },
+            "$other": { ".validate": false }
           }
         },
         "positions": {
@@ -34,7 +43,6 @@
             "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
             "ele": { ".validate": "newData.isNumber()" },
             "t": { ".validate": "newData.val() === now" },
-            "photo": { ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 500" },
             "$other": { ".validate": false }
           }
         },

@@ -2,6 +2,8 @@
 // The position is only sent while sharing is on and you are inside the map.
 import {
   agoText,
+  cleanAvatar,
+  cleanName,
   colorOf,
   initials,
   isPurgeable,
@@ -13,13 +15,14 @@ import {
   shouldSend,
 } from '../lib/friends.js';
 import { describeLocation } from '../lib/location.js';
+import { isAtMeetingPoint } from '../lib/meeting.js';
+import { avatarFromFile } from './avatar-picker.js';
 import { renderFriendsSheet } from './friends-sheet.js';
 
 const USED_KEY = 'amigos'; // this device has signed in before: connect on start
 const SHARING_KEY = 'amigos-compartir'; // group the user was sharing with when the app closed
 const TICK_MS = 30 * 1000;
 const FRESH_MS = 15 * 60 * 1000;
-const MAX_NAME_CHARS = 40;
 const COPIED_MS = 2500;
 const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
 
@@ -44,6 +47,9 @@ const storage = {
 function errorText(error) {
   const code = error?.code ?? '';
   if (error?.message === 'missing-group') return 'No hay ningún grupo con ese código. Revísalo.';
+  if (error?.message === 'not-image') return 'Ese archivo no es una foto.';
+  if (error?.message === 'too-big' || error?.name === 'EncodingError') return 'No se pudo usar esa foto. Prueba con otra.';
+  if (error?.message === 'no-name') return 'Escribe un nombre.';
   if (code === 'auth/unauthorized-domain') return 'Este dominio no está autorizado en Firebase.';
   if (code === 'auth/popup-blocked') return 'El navegador ha bloqueado la ventana de Google. Permite las ventanas emergentes.';
   if (code === 'auth/network-request-failed' || code === 'NETWORK_ERROR') return 'Sin conexión. Inténtalo de nuevo.';
@@ -54,11 +60,27 @@ function errorText(error) {
 const isCancelled = (error) =>
   error?.code === 'auth/popup-closed-by-user' || error?.code === 'auth/cancelled-popup-request';
 
+// State that changes on its own (positions, clock); everything else comes from the user.
+const DATA_KEYS = new Set(['members', 'positions', 'tick', 'roster']);
+
+/** What the group sees: the saved profile, or the Google name and photo by default. */
+function profileOf(saved, user) {
+  const name = cleanName(saved?.name) ?? cleanName(user.name) ?? 'Sin nombre';
+  const photo = saved ? cleanAvatar(saved.photo) : cleanAvatar(user.photo);
+  return { name, photo };
+}
+
+function placeText(place, inside, meeting) {
+  if (!inside) return 'fuera de este mapa';
+  if (isAtMeetingPoint(meeting, place)) return `en ${meeting.name}`;
+  return place.nearest ? `junto a ${place.nearest.name}` : `${place.ele} m`;
+}
+
 /**
  * Members of the group (except me) with what the sheet and the map need.
  * @param {{members: object[], positions: object[], user: object}} state
  */
-function rosterOf({ members, positions, user }, data, now) {
+function rosterOf({ members, positions, user, meeting }, data, now) {
   const byUid = new Map(positions.filter((p) => isToday(p.t, now)).map((p) => [p.uid, p]));
   return members
     .filter((member) => member.uid !== user?.uid)
@@ -68,13 +90,13 @@ function rosterOf({ members, positions, user }, data, now) {
       const inside = Boolean(place?.inside);
       const where = !position
         ? 'Sin posición hoy'
-        : `${agoText(position.t, now)} · ${inside ? (place.nearest ? `junto a ${place.nearest.name}` : `${place.ele} m`) : 'fuera de este mapa'}`;
+        : `${agoText(position.t, now)} · ${placeText(place, inside, meeting)}`;
       return {
         uid: member.uid,
         name: member.name,
         initials: initials(member.name),
         color: colorOf(member.uid),
-        photo: position?.photo ?? null,
+        photo: member.photo,
         detail: where,
         fresh: Boolean(position) && now - position.t < FRESH_MS,
         point: inside ? { x: place.x, z: place.z } : null,
@@ -93,9 +115,10 @@ function rosterOf({ members, positions, user }, data, now) {
  * @param {object} options.store app store: reads `locating` and `me`, sets `locating`
  * @param {object} options.view needs setFriends and flyToPoint
  * @param {string|null} options.invite group code from an invitation link
+ * @param {{name: string, x: number, z: number}|null} [options.meeting] the group's usual meeting place
  * @param {() => void} [options.onOpen] makes room for the sheet (each app closes its own panels)
  */
-export function createFriends({ root, button, config, data, store, view, invite, onOpen = () => {} }) {
+export function createFriends({ root, button, config, data, store, view, invite, meeting = null, onOpen = () => {} }) {
   let state = {
     open: false,
     phase: 'loading',
@@ -104,12 +127,16 @@ export function createFriends({ root, button, config, data, store, view, invite,
     members: [],
     positions: [],
     roster: [],
+    profile: null, // {name, photo}: what the group sees
+    editing: false,
+    draft: null, // profile being edited
     sharing: false,
     paused: false,
     busy: false,
     copied: false,
     error: null,
     invite,
+    meeting,
   };
   let backend = null;
   let connecting = null;
@@ -129,7 +156,9 @@ export function createFriends({ root, button, config, data, store, view, invite,
     button.setAttribute('aria-expanded', String(state.open));
     const visible = state.roster.filter((m) => m.point).length;
     button.dataset.count = visible > 0 ? String(visible) : '';
-    if (state.open) renderFriendsSheet(root, state, handlers);
+    // While the profile form is open, live updates must not rebuild it under the user's fingers.
+    const onlyData = Object.keys(patch).every((key) => DATA_KEYS.has(key));
+    if (state.open && !(state.editing && onlyData)) renderFriendsSheet(root, state, handlers);
   }
 
   /** Runs an action against Firebase, showing its failure in the sheet. */
@@ -162,16 +191,23 @@ export function createFriends({ root, button, config, data, store, view, invite,
     const session = ++userSession;
     stopGroup();
     if (!user) {
-      update({ user: null, phase: 'signedOut' });
+      update({ user: null, profile: null, editing: false, draft: null, phase: 'signedOut' });
       return;
     }
     storage.set(USED_KEY, '1');
-    const name = user.name.slice(0, MAX_NAME_CHARS);
-    update({ user: { ...user, name }, phase: 'loading' });
-    const group = await backend.currentGroup();
+    update({ user, phase: 'loading', editing: false });
+    const [saved, group] = await Promise.all([backend.getProfile(), backend.currentGroup()]);
     if (session !== userSession) return; // signed out or switched account meanwhile
-    if (group) watch(group);
-    else update({ phase: 'noGroup', open: state.open || Boolean(state.invite) });
+    const profile = profileOf(saved, user);
+    update({ profile });
+    if (group) {
+      watch(group);
+      // Keeps the group's copy current (and upgrades entries from before profiles existed).
+      // Not awaited: opening the group must never wait for a write.
+      backend.saveProfile(profile, group).catch((error) => update({ error: errorText(error) }));
+    } else {
+      update({ phase: 'noGroup', open: state.open || Boolean(state.invite) });
+    }
   }
 
   function onPositions(raw) {
@@ -212,7 +248,7 @@ export function createFriends({ root, button, config, data, store, view, invite,
 
   async function join(code) {
     if (!(await backend.groupExists(code))) throw new Error('missing-group');
-    await backend.joinGroup(code, state.user.name);
+    await backend.joinGroup(code, state.profile);
     watch(code);
   }
 
@@ -241,7 +277,7 @@ export function createFriends({ root, button, config, data, store, view, invite,
     if (!shouldSend(lastSent, next)) return;
     lastSent = next;
     backend
-      .publish(state.group, { photo: state.user.photo, lon: me.lon, lat: me.lat, ele: me.ele })
+      .publish(state.group, { lon: me.lon, lat: me.lat, ele: me.ele })
       .catch((error) => update({ error: errorText(error) }));
   }
 
@@ -259,7 +295,7 @@ export function createFriends({ root, button, config, data, store, view, invite,
     create: () =>
       run(async () => {
         const code = makeGroupCode();
-        await backend.createGroup(code, state.user.name);
+        await backend.createGroup(code, state.profile);
         watch(code);
       }),
     join(input) {
@@ -280,6 +316,26 @@ export function createFriends({ root, button, config, data, store, view, invite,
         const group = state.group;
         await stopGroup();
         await backend.leaveGroup(group);
+      }),
+    editProfile: () => update({ editing: true, draft: state.profile, error: null }),
+    cancelProfile: () => update({ editing: false, draft: null, error: null }),
+    // Typing only updates the draft: re-rendering would move the caret.
+    draftName(name) {
+      state = { ...state, draft: { ...state.draft, name } };
+    },
+    pickPhoto: (file) =>
+      run(async () => {
+        const photo = await avatarFromFile(file);
+        update({ draft: { ...state.draft, photo } });
+      }),
+    dropPhoto: () => update({ draft: { ...state.draft, photo: null } }),
+    saveProfile: () =>
+      run(async () => {
+        const name = cleanName(state.draft.name);
+        if (!name) throw new Error('no-name');
+        const profile = state.draft.photo ? { name, photo: state.draft.photo } : { name };
+        await backend.saveProfile(profile, state.group);
+        update({ profile: { name, photo: profile.photo ?? null }, editing: false, draft: null });
       }),
     share: (on) => (on ? startSharing() : stopSharing({ keepIntent: false })),
     invite: () =>

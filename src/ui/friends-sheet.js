@@ -1,4 +1,5 @@
 // DOM of the "Amigos" sheet, rebuilt from the controller's state on every change.
+import { colorOf, initials } from '../lib/friends.js';
 import { el } from './dom.js';
 
 const spacedCode = (code) => `${code.slice(0, 4)} ${code.slice(4)}`;
@@ -76,10 +77,72 @@ function shareToggle(state, on) {
   ]);
 }
 
+/** Round avatar: the photo when there is one, the initials on the person's colour otherwise. */
+function avatarDisc({ name, photo, color }, className = 'avatar__disc') {
+  const disc = el('span', { className, style: { '--avatar': color }, text: initials(name) });
+  if (photo) {
+    const image = el('img', { className: 'avatar__photo', src: photo, alt: '', referrerpolicy: 'no-referrer' });
+    image.addEventListener('error', () => image.remove());
+    disc.append(image);
+  }
+  return disc;
+}
+
+/** Your own avatar and name, as the group sees them. */
+function meRow(state, on) {
+  const { profile, user } = state;
+  return el('div', { className: 'friends__me' }, [
+    avatarDisc({ ...profile, color: colorOf(user.uid) }),
+    el('span', { className: 'row__text' }, [
+      el('span', { className: 'row__name', text: profile.name }),
+      el('span', { className: 'row__detail', text: 'Así te ve tu grupo' }),
+    ]),
+    action('Editar', on.editProfile, 'ghost', state.busy),
+  ]);
+}
+
+/** A real button (reachable by keyboard) that opens the phone's gallery or camera. */
+function photoPicker(on, busy) {
+  const input = el('input', { type: 'file', accept: 'image/*', hidden: true });
+  input.addEventListener('change', () => {
+    const [file] = input.files;
+    input.value = '';
+    if (file) on.pickPhoto(file);
+  });
+  const button = action('Elegir foto', () => input.click(), 'ghost', busy);
+  return el('span', {}, [button, input]);
+}
+
+function profileEditor(state, on) {
+  const { draft, user } = state;
+  const name = el('input', {
+    className: 'friends__input',
+    value: draft.name,
+    maxlength: '40',
+    autocomplete: 'nickname',
+    'aria-label': 'Tu nombre',
+  });
+  name.addEventListener('input', () => on.draftName(name.value));
+  return [
+    el('div', { className: 'friends__editor' }, [
+      avatarDisc({ ...draft, color: colorOf(user.uid) }, 'avatar__disc avatar__disc--big'),
+      el('div', { className: 'friends__editor-photo' }, [
+        photoPicker(on, state.busy),
+        draft.photo && action('Quitar foto', on.dropPhoto, 'link', state.busy),
+        el('span', { className: 'friends__hint', text: 'Desde la galería o la cámara. Se recorta en cuadrado.' }),
+      ]),
+    ]),
+    el('label', { className: 'friends__field' }, [el('span', { className: 'friends__label', text: 'Tu nombre' }), name]),
+    el('div', { className: 'friends__editor-actions' }, [
+      action('Cancelar', on.cancelProfile, 'ghost', state.busy),
+      action('Guardar', on.saveProfile, 'primary', state.busy),
+    ]),
+  ];
+}
+
 function memberRow(member, on) {
-  const disc = el('span', { className: 'avatar__disc', style: { '--avatar': member.color }, text: member.initials });
   const content = [
-    disc,
+    avatarDisc(member),
     el('span', { className: 'row__text' }, [
       el('span', { className: 'row__name', text: member.name }),
       el('span', { className: 'row__detail', text: member.detail }),
@@ -115,6 +178,14 @@ function inGroupView(state, on) {
         action('Cambiar a ese grupo', on.switchToInvite, 'ghost', state.busy),
       ]),
     shareToggle(state, on),
+    state.meeting &&
+      el('button', { className: 'friends__meeting', type: 'button', onClick: () => on.flyTo(state.meeting) }, [
+        el('span', { className: 'meeting-pin__badge', 'aria-hidden': 'true', text: '★' }),
+        el('span', { className: 'row__text' }, [
+          el('span', { className: 'row__name', text: state.meeting.name }),
+          el('span', { className: 'row__detail', text: 'Punto de quedada · ver en el mapa' }),
+        ]),
+      ]),
     others.length === 0
       ? note('Aún no hay nadie más. Pulsa «Invitar» y envía el enlace.')
       : el('ul', { className: 'friends__list' }, others.map((member) => memberRow(member, on))),
@@ -124,6 +195,8 @@ function inGroupView(state, on) {
     ]),
   ];
 }
+
+const SIGNED_IN = new Set(['noGroup', 'inGroup']);
 
 const VIEWS = {
   loading: () => [note('Conectando…')],
@@ -138,15 +211,15 @@ const VIEWS = {
  * @param {Record<string, Function>} on action handlers
  */
 export function renderFriendsSheet(root, state, on) {
+  const signedIn = SIGNED_IN.has(state.phase) && state.profile;
   const children = [
     header(on.close),
-    ...VIEWS[state.phase](state, on),
+    ...(signedIn && state.editing
+      ? profileEditor(state, on)
+      : [signedIn && meRow(state, on), ...VIEWS[state.phase](state, on)]),
     state.error && el('p', { className: 'friends__error', role: 'alert', text: state.error }),
-    state.user && state.phase === 'noGroup' &&
-      el('div', { className: 'friends__foot' }, [
-        el('span', { className: 'friends__label', text: state.user.name }),
-        action('Cerrar sesión', on.signOut, 'link', state.busy),
-      ]),
+    !state.editing && state.phase === 'noGroup' &&
+      el('div', { className: 'friends__foot' }, [action('Cerrar sesión', on.signOut, 'link', state.busy)]),
   ];
   root.replaceChildren(...children.filter(Boolean));
 }

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   agoText,
+  cleanAvatar,
+  cleanName,
   colorOf,
   initials,
   isPurgeable,
@@ -10,10 +12,12 @@ import {
   readMembers,
   readPositions,
   shouldSend,
+  squareCrop,
 } from './friends.js';
 
 const NOON = new Date(2026, 11, 2, 12, 0, 0).getTime();
 const MIN = 60 * 1000;
+const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
 describe('group codes', () => {
   test('makes 8-character codes from an unambiguous alphabet', () => {
@@ -87,24 +91,60 @@ describe('avatars', () => {
 });
 
 describe('reading untrusted group data', () => {
-  test('keeps valid members with a usable name', () => {
-    expect(readMembers({ a: 'Ana', b: '', c: 42, d: 'x'.repeat(80) })).toEqual([
-      { uid: 'a', name: 'Ana' },
-      { uid: 'd', name: 'x'.repeat(40) },
+  test('keeps valid members with a usable name, old or new format', () => {
+    expect(
+      readMembers({
+        a: 'Ana',
+        b: '',
+        c: 42,
+        d: 'x'.repeat(80),
+        e: { name: 'Eva', photo: PHOTO },
+        f: { name: 'Fede', photo: 'javascript:alert(1)' },
+        g: { photo: PHOTO },
+      }),
+    ).toEqual([
+      { uid: 'a', name: 'Ana', photo: null },
+      { uid: 'd', name: 'x'.repeat(40), photo: null },
+      { uid: 'e', name: 'Eva', photo: PHOTO },
+      { uid: 'f', name: 'Fede', photo: null },
     ]);
     expect(readMembers(null)).toEqual([]);
   });
 
-  test('keeps positions with finite coordinates and a safe photo', () => {
+  test('keeps positions with finite coordinates', () => {
     const positions = readPositions({
-      a: { lon: 0.95, lat: 42.7, t: NOON, photo: 'https://lh3.googleusercontent.com/a/x' },
+      a: { lon: 0.95, lat: 42.7, t: NOON },
       b: { lon: 'x', lat: 42.7, t: NOON },
-      c: { lon: 0.96, lat: 42.71, t: NOON, photo: 'javascript:alert(1)' },
       d: null,
       e: { lon: 0.96, lat: 42.71 },
     });
-    expect(positions.map((p) => p.uid)).toEqual(['a', 'c']);
-    expect(positions[0].photo).toBe('https://lh3.googleusercontent.com/a/x');
-    expect(positions[1].photo).toBeNull();
+    expect(positions).toEqual([{ uid: 'a', lon: 0.95, lat: 42.7, t: NOON }]);
+  });
+});
+
+describe('profile', () => {
+  test('names are trimmed, limited and never empty', () => {
+    expect(cleanName('  Juan  ')).toBe('Juan');
+    expect(cleanName('x'.repeat(80))).toHaveLength(40);
+    expect(cleanName('   ')).toBeNull();
+    expect(cleanName(7)).toBeNull();
+  });
+
+  test('avatars are Google photos or small JPEG/WebP data URLs, nothing else', () => {
+    expect(cleanAvatar('https://lh3.googleusercontent.com/a/x')).toBe('https://lh3.googleusercontent.com/a/x');
+    expect(cleanAvatar(PHOTO)).toBe(PHOTO);
+    expect(cleanAvatar('data:image/webp;base64,AAAA')).toBe('data:image/webp;base64,AAAA');
+    expect(cleanAvatar('data:image/svg+xml;base64,AAAA')).toBeNull();
+    expect(cleanAvatar('data:text/html;base64,AAAA')).toBeNull();
+    expect(cleanAvatar('data:image/jpeg;base64,AA"><script>')).toBeNull();
+    expect(cleanAvatar(`data:image/jpeg;base64,${'A'.repeat(40000)}`)).toBeNull();
+    expect(cleanAvatar('http://lh3.googleusercontent.com/a/x')).toBeNull();
+    expect(cleanAvatar('https://evil.example/a.png')).toBeNull();
+  });
+
+  test('square crop takes the centre of the photo', () => {
+    expect(squareCrop(4000, 3000)).toEqual({ sx: 500, sy: 0, size: 3000 });
+    expect(squareCrop(1080, 1920)).toEqual({ sx: 0, sy: 420, size: 1080 });
+    expect(squareCrop(500, 500)).toEqual({ sx: 0, sy: 0, size: 500 });
   });
 });

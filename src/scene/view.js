@@ -5,6 +5,7 @@ import { createTerrain } from './terrain.js';
 import { createFeatures, makeMarkers, markerTexture } from './features.js';
 import { createLabels } from './labels.js';
 import { createAvatars } from './avatars.js';
+import { createPin } from './pin.js';
 
 const FOV = 38;
 const MIN_DISTANCE = 500;
@@ -77,6 +78,7 @@ function bindPointer(canvas, { pickAt, onPick, onHover }) {
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.labelLayer
  * @param {HTMLElement} options.avatarLayer friends' avatars, above the labels
+ * @param {HTMLElement} options.pinLayer clickable pins such as the meeting place
  * @param {object} options.data
  * @param {(selection: object|null) => void} options.onPick
  * @param {(selection: object|null, x: number, y: number) => void} options.onHover
@@ -87,6 +89,7 @@ export function createView({
   canvas,
   labelLayer,
   avatarLayer,
+  pinLayer,
   data,
   onPick,
   onHover,
@@ -120,6 +123,7 @@ export function createView({
   const features = createFeatures(data);
   const labels = createLabels(labelLayer, data);
   const avatars = createAvatars(avatarLayer, heightmap);
+  const pins = [];
   scene.add(terrain.object, features.object);
 
   const size = { width: 1, height: 1 };
@@ -166,6 +170,7 @@ export function createView({
     renderer.render(scene, camera);
     labels.update(camera, size.width, size.height);
     avatars.update(camera, size.width, size.height);
+    for (const pin of pins) pin.update(camera, size.width, size.height);
     if (moved || settling || tweens.size > 0) invalidate();
   }
 
@@ -239,6 +244,11 @@ export function createView({
         userMarker.geometry.attributes.position.setXYZ(0, point.x, y, point.z);
         userMarker.geometry.attributes.position.needsUpdate = true;
       }
+      invalidate();
+    },
+    /** Adds an always-visible HTML pin at a point of the map. */
+    addPin(x, z, element) {
+      pins.push(createPin(pinLayer, heightmap, { x, z, element }));
       invalidate();
     },
     /** @param {object[]} friends see createAvatars().set */

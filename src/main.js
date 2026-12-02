@@ -3,6 +3,7 @@ import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/panel.css';
 import './styles/friends.css';
+import './styles/meeting.css';
 
 import { loadMapData } from './data.js';
 import { createLiveFeed } from './live.js';
@@ -10,7 +11,8 @@ import { createStore, readUrlState, writeUrlState } from './store.js';
 import { buildLive, closedKeys } from './lib/live.js';
 import { SUN_SEASONS, formatClock, sunDirection } from './lib/sun.js';
 import { describeLocation, locationErrorText, locationText } from './lib/location.js';
-import { LIVE_RESORTS, WEATHER_SITES } from './site.js';
+import { LIVE_RESORTS, MEETING_POINT, WEATHER_SITES } from './site.js';
+import { findMeetingPoint } from './lib/meeting.js';
 import { tabOfKind } from './ui/catalog.js';
 import { createLocator } from './ui/locator.js';
 import { createFriends } from './ui/friends.js';
@@ -128,6 +130,21 @@ function renderSun(state) {
   $('sun-note').textContent = `${SUN_SEASONS[state.season].label} · ${height}`;
 }
 
+/** Pin of the group's usual meeting place: always on the map, opens its card. */
+function meetingPin(meeting, onClick) {
+  return el(
+    'button',
+    { className: 'meeting-pin', type: 'button', title: `${meeting.name}: punto de quedada`, onClick },
+    [
+      el('span', { className: 'meeting-pin__badge', 'aria-hidden': 'true', text: '★' }),
+      el('span', { className: 'meeting-pin__text' }, [
+        el('span', { className: 'meeting-pin__name', text: meeting.name }),
+        el('span', { className: 'meeting-pin__note', text: 'Punto de quedada' }),
+      ]),
+    ],
+  );
+}
+
 function renderCredits(meta) {
   $('credits').replaceChildren(
     el('span', { text: `Mapa no oficial · datos del ${meta.generated} · ` }),
@@ -213,7 +230,7 @@ function startLiveFeed(store, data) {
 }
 
 async function start() {
-  const data = await loadMapData();
+  const { data, point: meeting } = findMeetingPoint(await loadMapData(), MEETING_POINT);
   const first = initialState();
   const store = createStore({ ...first, selected: findFeature(data, first.selected) ? first.selected : null });
 
@@ -228,6 +245,7 @@ async function start() {
     canvas: $('map'),
     labelLayer: $('labels'),
     avatarLayer: $('avatars'),
+    pinLayer: $('pins'),
     data,
     onPick(selection) {
       store.set(selection ? { selected: selection, tab: tabOfKind(selection.kind) } : { selected: null });
@@ -288,6 +306,8 @@ async function start() {
     renderChrome(state);
   });
 
+  if (meeting) view.addPin(meeting.x, meeting.z, meetingPin(meeting, () => select({ kind: meeting.kind, id: meeting.id })));
+
   // Friends: only when a Firebase project is configured. An invite link carries ?grupo=CODE.
   const config = friendsConfig();
   if (config) {
@@ -300,7 +320,17 @@ async function start() {
     }
     // On phones the friends sheet would sit on top of an open sheet: close it.
     const onOpen = () => isMobile() && store.set({ sheet: 'none' });
-    const friends = createFriends({ root: $('friends'), button: $('friends-button'), config, data, store, view, invite, onOpen });
+    const friends = createFriends({
+      root: $('friends'),
+      button: $('friends-button'),
+      config,
+      data,
+      store,
+      view,
+      invite,
+      meeting,
+      onOpen,
+    });
     store.subscribe((state, previous) => {
       if (state.sheet !== previous.sheet && state.sheet !== 'none' && isMobile()) friends.close();
     });

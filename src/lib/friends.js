@@ -10,6 +10,9 @@ const MIN_INTERVAL_MS = 10 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
 const PURGE_AFTER_MS = 12 * 60 * 60 * 1000;
 const MAX_NAME_CHARS = 40;
+// Same limit as database.rules.json. A 128 px JPEG is about 8000 characters.
+export const MAX_AVATAR_CHARS = 30000;
+const DATA_AVATAR = /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const METRES_PER_DEGREE = 111320;
 
 const AVATAR_COLORS = ['#e4572e', '#2a9d8f', '#7b2cbf', '#f4a259', '#1d70a2', '#c9184a', '#588157', '#bc6c25'];
@@ -80,15 +83,20 @@ export function colorOf(uid) {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
-function cleanName(value) {
+/** A display name: trimmed, at most 40 characters, never empty. */
+export function cleanName(value) {
   if (typeof value !== 'string') return null;
   const name = value.trim().slice(0, MAX_NAME_CHARS);
   return name || null;
 }
 
-/** Only Google profile photos, over https. Anything else falls back to initials. */
-function cleanPhoto(value) {
-  if (typeof value !== 'string') return null;
+/**
+ * Avatar picture: a Google profile photo over https, or a small JPEG/WebP data URL made on
+ * the phone (see ui/avatar-picker.js). Anything else falls back to initials.
+ */
+export function cleanAvatar(value) {
+  if (typeof value !== 'string' || value.length > MAX_AVATAR_CHARS) return null;
+  if (DATA_AVATAR.test(value)) return value;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && url.hostname.endsWith('.googleusercontent.com') ? url.href : null;
@@ -97,27 +105,35 @@ function cleanPhoto(value) {
   }
 }
 
+/** Centre square of a width x height picture, for the avatar crop. */
+export function squareCrop(width, height) {
+  const size = Math.min(width, height);
+  return { sx: Math.round((width - size) / 2), sy: Math.round((height - size) / 2), size };
+}
+
 /**
- * Members as stored under groups/{code}/members: { uid: name }.
- * @returns {{uid: string, name: string}[]}
+ * Members as stored under groups/{code}/members: { uid: {name, photo?} }, or a bare name
+ * from before profiles existed.
+ * @returns {{uid: string, name: string, photo: string|null}[]}
  */
 export function readMembers(raw) {
   return Object.entries(raw ?? {}).flatMap(([uid, value]) => {
-    const name = cleanName(value);
-    return name ? [{ uid, name }] : [];
+    const profile = typeof value === 'string' ? { name: value } : value;
+    const name = cleanName(profile?.name);
+    return name ? [{ uid, name, photo: cleanAvatar(profile.photo) }] : [];
   });
 }
 
 /**
  * Positions as stored under groups/{code}/positions. Written by other people, so every field is checked.
- * Names come from the member list, never from here.
- * @returns {{uid: string, photo: string|null, lon: number, lat: number, t: number}[]}
+ * Names and pictures come from the member list, never from here.
+ * @returns {{uid: string, lon: number, lat: number, t: number}[]}
  */
 export function readPositions(raw) {
   return Object.entries(raw ?? {}).flatMap(([uid, value]) => {
     if (!value || typeof value !== 'object') return [];
     const { lon, lat, t } = value;
     if (![lon, lat, t].every(Number.isFinite)) return [];
-    return [{ uid, photo: cleanPhoto(value.photo), lon, lat, t }];
+    return [{ uid, lon, lat, t }];
   });
 }

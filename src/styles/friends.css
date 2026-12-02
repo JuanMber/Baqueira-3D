@@ -322,3 +322,74 @@
     background: var(--surface-solid);
   }
 }
+
+/* Your own profile and its editor */
+.friends__me {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+}
+
+.friends__me .friends__button {
+  width: auto;
+  padding: 7px 14px;
+  background: var(--surface-solid);
+}
+
+.avatar__disc--big {
+  width: 76px;
+  height: 76px;
+  font-size: 1.6rem;
+  border-width: 3px;
+}
+
+.friends__editor {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  margin: var(--space-4) 0 var(--space-3);
+}
+
+.friends__editor-photo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.friends__editor-photo .friends__button--ghost {
+  width: auto;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+
+
+.friends__hint {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.friends__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.friends__input {
+  padding: 10px 14px;
+  font-weight: 600;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--pill);
+}
+
+.friends__editor-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
