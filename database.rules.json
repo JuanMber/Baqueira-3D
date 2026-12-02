@@ -1,5 +1,11 @@
 {
   "rules": {
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
@@ -29,7 +35,7 @@
         ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{8}$/)",
         "created": {
           ".read": "auth != null",
-          ".write": "auth != null && !data.exists()",
+          ".write": "auth != null && !data.exists() && root.child('admins').child(auth.uid).val() === true",
           ".validate": "newData.val() === now"
         },
         "name": {

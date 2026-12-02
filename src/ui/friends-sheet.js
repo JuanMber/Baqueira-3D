@@ -53,6 +53,12 @@ function noGroupView(state, on) {
       action('Unirme al grupo', () => on.join(state.invite), 'primary', state.busy),
     ];
   }
+  if (!state.isAdmin) {
+    return [
+      note('Los grupos son solo por invitación. Abre el enlace que te hayan pasado o escribe aquí su código.'),
+      joinForm(state, on),
+    ];
+  }
   return [
     note('Crea un grupo y pasa el enlace a tus amigos, o únete con el código que te hayan dado.'),
     action('Crear grupo', on.create, 'primary', state.busy),

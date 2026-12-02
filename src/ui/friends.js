@@ -128,6 +128,7 @@ export function createFriends({ root, button, config, data, store, view, invite,
     positions: [],
     roster: [],
     profile: null, // {name, photo}: what the group sees
+    isAdmin: false, // may create groups
     editing: false,
     draft: null, // profile being edited
     groupName: null,
@@ -194,15 +195,19 @@ export function createFriends({ root, button, config, data, store, view, invite,
     const session = ++userSession;
     stopGroup();
     if (!user) {
-      update({ user: null, profile: null, editing: false, draft: null, phase: 'signedOut' });
+      update({ user: null, profile: null, isAdmin: false, editing: false, draft: null, phase: 'signedOut' });
       return;
     }
     storage.set(USED_KEY, '1');
     update({ user, phase: 'loading', editing: false });
-    const [saved, group] = await Promise.all([backend.getProfile(), backend.currentGroup()]);
+    const [saved, group, isAdmin] = await Promise.all([
+      backend.getProfile(),
+      backend.currentGroup(),
+      backend.isAdmin(),
+    ]);
     if (session !== userSession) return; // signed out or switched account meanwhile
     const profile = profileOf(saved, user);
-    update({ profile });
+    update({ profile, isAdmin });
     if (group) {
       watch(group);
       // Keeps the group's copy current (and upgrades entries from before profiles existed).

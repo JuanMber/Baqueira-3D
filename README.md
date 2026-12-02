@@ -46,6 +46,8 @@ Usa el proyecto de Firebase `mapas-esqui-3d` (plan Spark, gratuito). Para montar
 4. **Realtime Database → Crear base de datos** (ubicación europea, modo bloqueado). En la pestaña **Reglas**, pega el contenido de `database.rules.json` y publica. **Cada vez que cambie ese fichero hay que volver a publicarlo en la consola**, antes de publicar la web.
 5. **Configuración del proyecto → Tus apps → Web (`</>`)**: registra una app y copia el objeto `firebaseConfig` en `src/net/firebase-config.js` (`FIREBASE_CONFIG`). Son identificadores públicos; la protección la dan las reglas.
 
+**Solo los administradores crean grupos**; los demás entran con un enlace de invitación. Los administradores se añaden a mano en la consola: **Realtime Database → Datos**, nodo `admins` con una entrada `<UID>: true` (el UID está en **Authentication → Usuarios**). La app no puede escribir en `admins`.
+
 Mientras `FIREBASE_CONFIG` sea `null`, el botón «Amigos» no aparece. El plan gratuito admite 100 conexiones simultáneas.
 
 ## Webcams

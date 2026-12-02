@@ -2,6 +2,7 @@
 // Loaded on demand, so the map does not pay for the SDK until someone uses it.
 //
 // Data layout (see database.rules.json):
+//   admins/{uid}                      true for the accounts allowed to create groups (set in the console)
 //   users/{uid}/group                 the one group this account belongs to
 //   users/{uid}/profile               chosen name and avatar ({name, photo?})
 //   groups/{code}/created             set once by whoever creates the group; lets people check a code
@@ -68,6 +69,10 @@ export function createFriendsBackend(config) {
       return (await get(at(`groups/${code}/created`))).exists();
     },
     /** @returns {Promise<{name: string, photo?: string}|null>} the profile saved by this account */
+    /** Only administrators (added by hand in the Firebase console) may create groups. */
+    async isAdmin() {
+      return (await get(at(`admins/${uid()}`))).val() === true;
+    },
     async getProfile() {
       const snapshot = await get(at(`users/${uid()}/profile`));
       return snapshot.exists() ? snapshot.val() : null;
