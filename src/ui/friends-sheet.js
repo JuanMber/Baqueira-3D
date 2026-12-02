@@ -68,7 +68,9 @@ function shareToggle(state, on) {
       el('span', { className: 'friends__share-title', text: 'Compartir mi posición' }),
       el('span', {
         className: 'friends__share-note',
-        text: 'Solo dentro del mapa. Tu grupo ve tu última posición hasta medianoche o hasta que dejes de compartir. Con la app cerrada no se actualiza.',
+        text: state.paused
+          ? 'En pausa: el GPS se ha apagado o estás fuera del mapa. Se reanuda al volver a abrir la app, o actívalo ahora.'
+          : 'Solo dentro del mapa. Tu grupo ve tu última posición hasta medianoche o hasta que dejes de compartir. Con la app cerrada no se actualiza.',
       }),
     ]),
   ]);

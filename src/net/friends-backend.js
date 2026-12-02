@@ -2,7 +2,8 @@
 // Loaded on demand, so the map does not pay for the SDK until someone uses it.
 //
 // Data layout (see database.rules.json):
-//   users/{uid}/group                 the group this account belongs to
+//   users/{uid}/group                 the one group this account belongs to
+//   groups/{code}/created             set once by whoever creates the group; lets people check a code
 //   groups/{code}/members/{uid}       display name; membership is what grants access
 //   groups/{code}/positions/{uid}     last position shared today
 import { initializeApp } from 'firebase/app';
@@ -24,6 +25,7 @@ import {
   remove,
   serverTimestamp,
   set,
+  update,
 } from 'firebase/database';
 
 // Same site as the Vite dev server, so the sign-in redirect is not treated as third party.
@@ -60,14 +62,31 @@ export function createFriendsBackend(config) {
       const snapshot = await get(at(`users/${uid()}/group`));
       return snapshot.exists() ? snapshot.val() : null;
     },
-    async joinGroup(code, name) {
-      await set(at(`groups/${code}/members/${uid()}`), name);
-      await set(at(`users/${uid()}/group`), code);
+    /** Whether someone created a group with this code (a typo must not create an empty group). */
+    async groupExists(code) {
+      return (await get(at(`groups/${code}/created`))).exists();
     },
-    async leaveGroup(code) {
-      await remove(at(`groups/${code}/positions/${uid()}`));
-      await remove(at(`groups/${code}/members/${uid()}`));
-      await remove(at(`users/${uid()}/group`));
+    // Joining and leaving touch several paths in one atomic update, so a lost connection
+    // never leaves the account half in a group.
+    createGroup(code, name) {
+      return update(ref(db), {
+        [`groups/${code}/created`]: serverTimestamp(),
+        [`groups/${code}/members/${uid()}`]: name,
+        [`users/${uid()}/group`]: code,
+      });
+    },
+    joinGroup(code, name) {
+      return update(ref(db), {
+        [`groups/${code}/members/${uid()}`]: name,
+        [`users/${uid()}/group`]: code,
+      });
+    },
+    leaveGroup(code) {
+      return update(ref(db), {
+        [`groups/${code}/positions/${uid()}`]: null,
+        [`groups/${code}/members/${uid()}`]: null,
+        [`users/${uid()}/group`]: null,
+      });
     },
 
     /**
@@ -82,9 +101,9 @@ export function createFriendsBackend(config) {
       return () => stops.forEach((stop) => stop());
     },
 
-    /** @param {{name: string, photo: string|null, lon: number, lat: number, ele: number|null}} position */
-    publish(code, { name, photo, lon, lat, ele }) {
-      const value = { name, lon, lat, t: serverTimestamp() };
+    /** @param {{photo: string|null, lon: number, lat: number, ele: number|null}} position */
+    publish(code, { photo, lon, lat, ele }) {
+      const value = { lon, lat, t: serverTimestamp() };
       if (photo && photo.length <= MAX_PHOTO_CHARS) value.photo = photo;
       if (Number.isFinite(ele)) value.ele = ele;
       return set(at(`groups/${code}/positions/${uid()}`), value);

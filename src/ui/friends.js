@@ -43,6 +43,7 @@ const storage = {
 
 function errorText(error) {
   const code = error?.code ?? '';
+  if (error?.message === 'missing-group') return 'No hay ningún grupo con ese código. Revísalo.';
   if (code === 'auth/unauthorized-domain') return 'Este dominio no está autorizado en Firebase.';
   if (code === 'auth/popup-blocked') return 'El navegador ha bloqueado la ventana de Google. Permite las ventanas emergentes.';
   if (code === 'auth/network-request-failed' || code === 'NETWORK_ERROR') return 'Sin conexión. Inténtalo de nuevo.';
@@ -92,8 +93,9 @@ function rosterOf({ members, positions, user }, data, now) {
  * @param {object} options.store app store: reads `locating` and `me`, sets `locating`
  * @param {object} options.view needs setFriends and flyToPoint
  * @param {string|null} options.invite group code from an invitation link
+ * @param {() => void} [options.onOpen] makes room for the sheet (each app closes its own panels)
  */
-export function createFriends({ root, button, config, data, store, view, invite }) {
+export function createFriends({ root, button, config, data, store, view, invite, onOpen = () => {} }) {
   let state = {
     open: false,
     phase: 'loading',
@@ -103,14 +105,18 @@ export function createFriends({ root, button, config, data, store, view, invite 
     positions: [],
     roster: [],
     sharing: false,
+    paused: false,
     busy: false,
     copied: false,
     error: null,
     invite,
   };
   let backend = null;
+  let connecting = null;
   let stopWatching = null;
   let lastSent = null;
+  let pending = 0;
+  let userSession = 0;
   const purged = new Set();
 
   function update(patch) {
@@ -128,23 +134,32 @@ export function createFriends({ root, button, config, data, store, view, invite 
 
   /** Runs an action against Firebase, showing its failure in the sheet. */
   async function run(task) {
+    pending += 1;
     update({ busy: true, error: null });
     try {
       await task();
-      update({ busy: false });
+      pending -= 1;
+      update({ busy: pending > 0 });
     } catch (error) {
-      update({ busy: false, error: isCancelled(error) ? null : errorText(error) });
+      pending -= 1;
+      update({ busy: pending > 0, error: isCancelled(error) ? null : errorText(error) });
     }
   }
 
-  async function connect() {
-    if (backend) return;
-    const { createFriendsBackend } = await import('../net/friends-backend.js');
-    backend = createFriendsBackend(config);
-    backend.onUser((user) => run(() => onUser(user)));
+  /** Loads the Firebase chunk once, however many times it is asked for while loading. */
+  function connect() {
+    connecting ??= import('../net/friends-backend.js').then(({ createFriendsBackend }) => {
+      backend = createFriendsBackend(config);
+      backend.onUser((user) => run(() => onUser(user)));
+    });
+    return connecting.catch((error) => {
+      connecting = null;
+      update({ error: errorText(error) });
+    });
   }
 
   async function onUser(user) {
+    const session = ++userSession;
     stopGroup();
     if (!user) {
       update({ user: null, phase: 'signedOut' });
@@ -152,8 +167,9 @@ export function createFriends({ root, button, config, data, store, view, invite 
     }
     storage.set(USED_KEY, '1');
     const name = user.name.slice(0, MAX_NAME_CHARS);
-    update({ user: { ...user, name } });
+    update({ user: { ...user, name }, phase: 'loading' });
     const group = await backend.currentGroup();
+    if (session !== userSession) return; // signed out or switched account meanwhile
     if (group) watch(group);
     else update({ phase: 'noGroup', open: state.open || Boolean(state.invite) });
   }
@@ -171,6 +187,8 @@ export function createFriends({ root, button, config, data, store, view, invite 
   }
 
   function watch(group) {
+    stopWatching?.();
+    purged.clear();
     stopWatching = backend.watchGroup(group, {
       onMembers: (raw) => update({ members: readMembers(raw) }),
       onPositions,
@@ -180,32 +198,41 @@ export function createFriends({ root, button, config, data, store, view, invite 
     if (storage.get(SHARING_KEY) === group) startSharing();
   }
 
-  /** Stops sharing and listening. Call it before leaving: a listener on a group you left fails. */
+  /**
+   * Stops sharing and listening. Call it before leaving: a listener on a group you left fails.
+   * @returns {Promise<void>} resolves once the position is off the group's maps
+   */
   function stopGroup() {
-    stopSharing();
+    const unpublished = stopSharing({ keepIntent: false });
     stopWatching?.();
     stopWatching = null;
     update({ group: null, members: [], positions: [], phase: state.user ? 'noGroup' : 'signedOut' });
+    return unpublished;
   }
 
   async function join(code) {
+    if (!(await backend.groupExists(code))) throw new Error('missing-group');
     await backend.joinGroup(code, state.user.name);
     watch(code);
   }
 
   function startSharing() {
     lastSent = null;
-    update({ sharing: true });
+    update({ sharing: true, paused: false });
     storage.set(SHARING_KEY, state.group);
     if (store.get().locating) publishIfDue(store.get().me);
     else store.set({ locating: true });
   }
 
-  function stopSharing() {
-    if (!state.sharing) return;
-    update({ sharing: false });
-    storage.set(SHARING_KEY, null);
-    backend.unpublish(state.group).catch((error) => update({ error: errorText(error) }));
+  /**
+   * Takes the position off the group's maps. With `keepIntent` (GPS lost, outside the map)
+   * sharing resumes the next time the app opens; otherwise the choice is forgotten.
+   */
+  function stopSharing({ keepIntent }) {
+    if (!state.sharing) return Promise.resolve();
+    update({ sharing: false, paused: keepIntent });
+    if (!keepIntent) storage.set(SHARING_KEY, null);
+    return backend.unpublish(state.group).catch((error) => update({ error: errorText(error) }));
   }
 
   function publishIfDue(me) {
@@ -213,9 +240,8 @@ export function createFriends({ root, button, config, data, store, view, invite 
     const next = { lon: me.lon, lat: me.lat, t: Date.now() };
     if (!shouldSend(lastSent, next)) return;
     lastSent = next;
-    const { name, photo } = state.user;
     backend
-      .publish(state.group, { name, photo, lon: me.lon, lat: me.lat, ele: me.ele })
+      .publish(state.group, { photo: state.user.photo, lon: me.lon, lat: me.lat, ele: me.ele })
       .catch((error) => update({ error: errorText(error) }));
   }
 
@@ -226,11 +252,16 @@ export function createFriends({ root, button, config, data, store, view, invite 
       run(() => backend.signIn());
     },
     signOut: () =>
-      run(() => {
-        stopGroup();
-        return backend.signOut();
+      run(async () => {
+        await stopGroup(); // while still signed in, or the rules refuse to remove the position
+        await backend.signOut();
       }),
-    create: () => run(() => join(makeGroupCode())),
+    create: () =>
+      run(async () => {
+        const code = makeGroupCode();
+        await backend.createGroup(code, state.user.name);
+        watch(code);
+      }),
     join(input) {
       const code = normalizeGroupCode(input);
       if (!code) update({ error: 'El código tiene 8 letras o números, como K7MZ 2QPA.' });
@@ -239,17 +270,18 @@ export function createFriends({ root, button, config, data, store, view, invite 
     switchToInvite: () =>
       run(async () => {
         const [from, target] = [state.group, state.invite];
-        stopGroup();
+        if (!(await backend.groupExists(target))) throw new Error('missing-group');
+        await stopGroup();
         await backend.leaveGroup(from);
         await join(target);
       }),
     leave: () =>
       run(async () => {
         const group = state.group;
-        stopGroup();
+        await stopGroup();
         await backend.leaveGroup(group);
       }),
-    share: (on) => (on ? startSharing() : stopSharing()),
+    share: (on) => (on ? startSharing() : stopSharing({ keepIntent: false })),
     invite: () =>
       run(async () => {
         const url = `${window.location.origin}${window.location.pathname}?grupo=${state.group}`;
@@ -271,8 +303,8 @@ export function createFriends({ root, button, config, data, store, view, invite 
 
   store.subscribe((current, previous) => {
     if (!state.sharing) return;
-    // GPS off, denied or outside the map: stop sharing and take the marker off the group's maps.
-    if (!current.locating) stopSharing();
+    // GPS off, denied or outside the map: take the marker off the group's maps for now.
+    if (!current.locating) stopSharing({ keepIntent: true });
     else if (current.me !== previous.me) publishIfDue(current.me);
   });
 
@@ -286,11 +318,11 @@ export function createFriends({ root, button, config, data, store, view, invite 
   button.hidden = false;
   button.addEventListener('click', () => {
     update({ open: !state.open });
-    if (state.open && isMobile()) store.set({ panelOpen: false });
-    connect().catch((error) => update({ error: errorText(error) }));
+    if (state.open) onOpen();
+    connect();
   });
   if (storage.get(USED_KEY) || invite) {
-    connect().catch((error) => update({ error: errorText(error) }));
+    connect();
     if (invite) update({ open: true });
   }
 }

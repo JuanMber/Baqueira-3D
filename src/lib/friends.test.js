@@ -97,10 +97,11 @@ describe('reading untrusted group data', () => {
 
   test('keeps positions with finite coordinates and a safe photo', () => {
     const positions = readPositions({
-      a: { name: 'Ana', lon: 0.95, lat: 42.7, t: NOON, photo: 'https://lh3.googleusercontent.com/a/x' },
-      b: { name: 'Bea', lon: 'x', lat: 42.7, t: NOON },
-      c: { name: 'Carla', lon: 0.96, lat: 42.71, t: NOON, photo: 'javascript:alert(1)' },
+      a: { lon: 0.95, lat: 42.7, t: NOON, photo: 'https://lh3.googleusercontent.com/a/x' },
+      b: { lon: 'x', lat: 42.7, t: NOON },
+      c: { lon: 0.96, lat: 42.71, t: NOON, photo: 'javascript:alert(1)' },
       d: null,
+      e: { lon: 0.96, lat: 42.71 },
     });
     expect(positions.map((p) => p.uid)).toEqual(['a', 'c']);
     expect(positions[0].photo).toBe('https://lh3.googleusercontent.com/a/x');

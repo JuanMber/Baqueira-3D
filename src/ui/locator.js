@@ -1,4 +1,5 @@
-// Thin wrapper over the browser Geolocation API. The position never leaves the device.
+// Thin wrapper over the browser Geolocation API. It only reads the position; sharing it
+// with a group is up to ui/friends.js.
 
 const WATCH_OPTIONS = { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 };
 

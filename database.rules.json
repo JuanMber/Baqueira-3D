@@ -5,7 +5,7 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         "group": {
-          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/)"
+          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/) && (!data.exists() || data.val() === newData.val() || !root.child('groups').child(data.val()).child('members').child(auth.uid).exists())"
         },
         "$other": { ".validate": false }
       }
@@ -13,10 +13,15 @@
     "groups": {
       "$code": {
         ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{8}$/)",
+        "created": {
+          ".read": "auth != null",
+          ".write": "auth != null && !data.exists()",
+          ".validate": "newData.val() === now"
+        },
         "members": {
           ".read": "auth != null && data.child(auth.uid).exists()",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (newData.parent().parent().child('created').exists() && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('group').val() === $code))",
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
           }
         },
@@ -24,8 +29,7 @@
           ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
           "$uid": {
             ".write": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists() && (auth.uid === $uid || (!newData.exists() && data.child('t').val() < now - 43200000))",
-            ".validate": "newData.hasChildren(['name', 'lon', 'lat', 't'])",
-            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            ".validate": "newData.hasChildren(['lon', 'lat', 't'])",
             "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
             "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
             "ele": { ".validate": "newData.isNumber()" },

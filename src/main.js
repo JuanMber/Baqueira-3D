@@ -164,7 +164,7 @@ async function start() {
   };
   const changed = (state, previous, keys) => keys.some((key) => state[key] !== previous[key]);
 
-  // GPS: the position is read on this device and never sent anywhere.
+  // GPS: the position stays on this device unless the user shares it with a group (ui/friends.js).
   const stopLocating = (message) => {
     store.set({ locating: false, me: null });
     if (message) showToast(message);
@@ -210,9 +210,11 @@ async function start() {
     const invite = normalizeGroupCode(params.get('grupo'));
     if (params.has('grupo')) {
       params.delete('grupo');
-      window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
+      const rest = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
     }
-    createFriends({ root: $('friends'), button: $('friends-button'), config, data, store, view, invite });
+    const onOpen = () => window.matchMedia(MOBILE_QUERY).matches && store.set({ panelOpen: false });
+    createFriends({ root: $('friends'), button: $('friends-button'), config, data, store, view, invite, onOpen });
   }
 
   bindDock(view, store);

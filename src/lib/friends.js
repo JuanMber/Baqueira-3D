@@ -110,14 +110,14 @@ export function readMembers(raw) {
 
 /**
  * Positions as stored under groups/{code}/positions. Written by other people, so every field is checked.
- * @returns {{uid: string, name: string, photo: string|null, lon: number, lat: number, t: number}[]}
+ * Names come from the member list, never from here.
+ * @returns {{uid: string, photo: string|null, lon: number, lat: number, t: number}[]}
  */
 export function readPositions(raw) {
   return Object.entries(raw ?? {}).flatMap(([uid, value]) => {
     if (!value || typeof value !== 'object') return [];
-    const name = cleanName(value.name);
     const { lon, lat, t } = value;
-    if (!name || ![lon, lat, t].every(Number.isFinite)) return [];
-    return [{ uid, name, photo: cleanPhoto(value.photo), lon, lat, t }];
+    if (![lon, lat, t].every(Number.isFinite)) return [];
+    return [{ uid, photo: cleanPhoto(value.photo), lon, lat, t }];
   });
 }
