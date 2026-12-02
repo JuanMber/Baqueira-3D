@@ -1,8 +1,16 @@
-// Web configuration of the Firebase project shared by Baqueira 3D and Valtho 3D.
+// Web configuration of the Firebase project "mapas-esqui-3d" (Spark plan, free).
 // These values identify the project; they are public by design. What protects the
-// data are the rules in database.rules.json (copy them into the Firebase console).
-// While it is null, the "Amigos" button stays hidden.
-export const FIREBASE_CONFIG = null;
+// data are the rules in database.rules.json (published in the Firebase console).
+// Set it to null to hide the "Amigos" button.
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyAG5w2NieVyy8sBThAWRrgQGotuaJXxQQw',
+  authDomain: 'mapas-esqui-3d.firebaseapp.com',
+  databaseURL: 'https://mapas-esqui-3d-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'mapas-esqui-3d',
+  storageBucket: 'mapas-esqui-3d.firebasestorage.app',
+  messagingSenderId: '397795600431',
+  appId: '1:397795600431:web:412d0683047a96e84f3eda',
+};
 
 // Local test setup (npm run emulators, then open the app with ?emulador).
 export const EMULATOR_CONFIG = {
