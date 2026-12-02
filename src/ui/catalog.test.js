@@ -1,0 +1,71 @@
+import { describe, expect, test } from 'vitest';
+import { collectionOf, kindOfTab, listItems, pisteSummary, tabOfKind } from './catalog.js';
+import { readUrlState, writeUrlState } from '../store.js';
+
+const data = {
+  pistes: [
+    { id: 0, name: 'Pla de Baqueira Azul', diff: 'blue', zone: 'Baqueira', len: 1500 },
+    { id: 1, name: 'Escornacrabes', diff: 'black', zone: 'Baqueira', len: 1600 },
+    { id: 2, name: 'Peülla', diff: 'red', zone: 'Bonaigua', len: 2900 },
+    { id: 3, name: null, diff: 'blue', zone: 'Beret', len: 400 },
+  ],
+  lifts: [{ id: 0, name: 'TSD Jorge Jordana', zone: 'Baqueira' }],
+  food: [{ id: 0, name: 'Cafetería Bosque', zone: 'Baqueira' }],
+};
+const filters = { tab: 'pistes', query: '', zone: null, hiddenDiffs: [] };
+
+describe('catalog', () => {
+  test('maps tabs and kinds both ways', () => {
+    expect(kindOfTab('food')).toBe('food');
+    expect(tabOfKind('lift')).toBe('lifts');
+    expect(collectionOf(data, 'food')).toHaveLength(1);
+    expect(collectionOf({ pistes: [], lifts: [] }, 'food')).toEqual([]);
+  });
+
+  test('groups by zone with Baqueira first and skips unnamed features', () => {
+    const sections = listItems(data, filters);
+    expect(sections.map((section) => section.zone)).toEqual(['Baqueira', 'Bonaigua']);
+    expect(sections[0].items).toHaveLength(2);
+  });
+
+  test('search ignores accents and case', () => {
+    const sections = listItems(data, { ...filters, query: ' PEULLA' });
+    expect(sections).toHaveLength(1);
+    expect(sections[0].items[0].name).toBe('Peülla');
+  });
+
+  test('filters by zone and hidden difficulties', () => {
+    const sections = listItems(data, { ...filters, zone: 'Baqueira', hiddenDiffs: ['black'] });
+    expect(sections[0].items.map((item) => item.name)).toEqual(['Pla de Baqueira Azul']);
+  });
+
+  test('difficulty filters do not apply to other tabs', () => {
+    expect(listItems(data, { ...filters, tab: 'food', hiddenDiffs: ['blue'] })[0].items).toHaveLength(1);
+  });
+
+  test('summarises named pistes', () => {
+    expect(pisteSummary(data.pistes)).toEqual({ counts: { blue: 1, black: 1, red: 1 }, total: 3, km: 6 });
+  });
+});
+
+describe('url state', () => {
+  test('round-trips season, selection and sun time', () => {
+    const state = { season: 'summer', selected: { kind: 'food', id: 12 }, sunOn: true, sunMinutes: 690 };
+    const query = writeUrlState(state);
+    expect(query).toBe('?vista=summer&sel=comer-12&sol=1130');
+    expect(readUrlState(query)).toEqual(state);
+  });
+
+  test('defaults are left out of the URL', () => {
+    expect(writeUrlState({ season: 'winter', selected: null, sunOn: false, sunMinutes: 660 })).toBe('');
+  });
+
+  test('ignores malformed values', () => {
+    expect(readUrlState('?vista=spring&sel=pista-x&sol=9999')).toEqual({
+      season: 'winter',
+      selected: null,
+      sunOn: false,
+      sunMinutes: 660,
+    });
+  });
+});
