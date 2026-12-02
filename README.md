@@ -48,10 +48,17 @@ Mientras `FIREBASE_CONFIG` sea `null`, el botón «Amigos» no aparece. El plan 
 
 La lista está en `scripts/webcams.json`. Para añadir o corregir una, edita el fichero y lanza `npm run data:build`. Las posiciones son aproximadas.
 
+## Datos en vivo
+
+Al abrirse, la web consulta desde el navegador el tiempo de Open-Meteo (gratuito, sin claves) para los puntos de `src/site.js` (`WEATHER_SITES`), y lo refresca cada 10 minutos. Si no responde, el mapa sigue funcionando sin ese dato.
+
+El estado de pistas y remontes en vivo no está disponible: open-piste, la fuente que usa Valtho 3D, no cubre Baqueira Beret (`LIVE_RESORTS` está vacío).
+
 ## Fuentes de datos
 
 - Relieve (MDT05) y ortofoto (PNOA): © Instituto Geográfico Nacional de España, CC BY 4.0 (scne.es).
 - Pistas, remontes y sitios para comer: © colaboradores de OpenStreetMap, licencia ODbL.
 - Webcams: enlaces e imágenes de Baqueira Beret y Roundshot.
+- Tiempo: [Open-Meteo](https://open-meteo.com/), CC BY 4.0, uso no comercial.
 
 El sector de cada pista se asigna con una regla geométrica aproximada, no con el límite oficial. No usar para tomar decisiones de seguridad en montaña.

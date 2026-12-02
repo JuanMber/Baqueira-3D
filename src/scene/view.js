@@ -264,8 +264,14 @@ export function createView({
       features.setHighlight(selected);
       invalidate();
     },
+    /** @param {Set<string>} closed keys of the pistes and lifts to draw as closed */
+    setClosed(closed) {
+      features.setClosed(closed);
+      invalidate();
+    },
     setLayerVisibility(isVisible) {
       features.setLayerVisibility(isVisible);
+      labels.setLayerVisibility(isVisible);
       invalidate();
     },
     /** Frames one or more features given as "piste:12" / "lift:3" keys. */

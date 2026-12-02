@@ -325,4 +325,9 @@ export function createFriends({ root, button, config, data, store, view, invite,
     connect();
     if (invite) update({ open: true });
   }
+
+  return {
+    /** Closes the sheet, e.g. when another panel takes its place. */
+    close: () => state.open && update({ open: false }),
+  };
 }
