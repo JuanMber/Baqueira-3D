@@ -1,0 +1,296 @@
+// "Amigos": sign in with Google, join a private group and share your position with it.
+// The position is only sent while sharing is on and you are inside the map.
+import {
+  agoText,
+  colorOf,
+  initials,
+  isPurgeable,
+  isToday,
+  makeGroupCode,
+  normalizeGroupCode,
+  readMembers,
+  readPositions,
+  shouldSend,
+} from '../lib/friends.js';
+import { describeLocation } from '../lib/location.js';
+import { renderFriendsSheet } from './friends-sheet.js';
+
+const USED_KEY = 'amigos'; // this device has signed in before: connect on start
+const SHARING_KEY = 'amigos-compartir'; // group the user was sharing with when the app closed
+const TICK_MS = 30 * 1000;
+const FRESH_MS = 15 * 60 * 1000;
+const MAX_NAME_CHARS = 40;
+const COPIED_MS = 2500;
+const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
+
+const storage = {
+  get(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      // Private mode: the feature still works, it just does not remember the choice.
+    }
+  },
+};
+
+function errorText(error) {
+  const code = error?.code ?? '';
+  if (code === 'auth/unauthorized-domain') return 'Este dominio no está autorizado en Firebase.';
+  if (code === 'auth/popup-blocked') return 'El navegador ha bloqueado la ventana de Google. Permite las ventanas emergentes.';
+  if (code === 'auth/network-request-failed' || code === 'NETWORK_ERROR') return 'Sin conexión. Inténtalo de nuevo.';
+  if (code === 'PERMISSION_DENIED' || /permission/i.test(error?.message ?? '')) return 'Sin permiso para ese grupo.';
+  return 'Algo ha fallado. Inténtalo de nuevo.';
+}
+
+const isCancelled = (error) =>
+  error?.code === 'auth/popup-closed-by-user' || error?.code === 'auth/cancelled-popup-request';
+
+/**
+ * Members of the group (except me) with what the sheet and the map need.
+ * @param {{members: object[], positions: object[], user: object}} state
+ */
+function rosterOf({ members, positions, user }, data, now) {
+  const byUid = new Map(positions.filter((p) => isToday(p.t, now)).map((p) => [p.uid, p]));
+  return members
+    .filter((member) => member.uid !== user?.uid)
+    .map((member) => {
+      const position = byUid.get(member.uid);
+      const place = position ? describeLocation(position, data) : null;
+      const inside = Boolean(place?.inside);
+      const where = !position
+        ? 'Sin posición hoy'
+        : `${agoText(position.t, now)} · ${inside ? (place.nearest ? `junto a ${place.nearest.name}` : `${place.ele} m`) : 'fuera de este mapa'}`;
+      return {
+        uid: member.uid,
+        name: member.name,
+        initials: initials(member.name),
+        color: colorOf(member.uid),
+        photo: position?.photo ?? null,
+        detail: where,
+        fresh: Boolean(position) && now - position.t < FRESH_MS,
+        point: inside ? { x: place.x, z: place.z } : null,
+        t: position?.t ?? 0,
+      };
+    })
+    .sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'es'));
+}
+
+/**
+ * @param {object} options
+ * @param {HTMLElement} options.root the sheet
+ * @param {HTMLButtonElement} options.button opens and closes the sheet
+ * @param {object} options.config Firebase config
+ * @param {object} options.data map data (frame, heightmap, pistes)
+ * @param {object} options.store app store: reads `locating` and `me`, sets `locating`
+ * @param {object} options.view needs setFriends and flyToPoint
+ * @param {string|null} options.invite group code from an invitation link
+ */
+export function createFriends({ root, button, config, data, store, view, invite }) {
+  let state = {
+    open: false,
+    phase: 'loading',
+    user: null,
+    group: null,
+    members: [],
+    positions: [],
+    roster: [],
+    sharing: false,
+    busy: false,
+    copied: false,
+    error: null,
+    invite,
+  };
+  let backend = null;
+  let stopWatching = null;
+  let lastSent = null;
+  const purged = new Set();
+
+  function update(patch) {
+    state = { ...state, ...patch };
+    if ('members' in patch || 'positions' in patch || 'user' in patch || 'tick' in patch) {
+      state = { ...state, roster: rosterOf(state, data, Date.now()) };
+      view.setFriends(state.roster.filter((m) => m.point).map((m) => ({ ...m, ...m.point })));
+    }
+    root.hidden = !state.open;
+    button.setAttribute('aria-expanded', String(state.open));
+    const visible = state.roster.filter((m) => m.point).length;
+    button.dataset.count = visible > 0 ? String(visible) : '';
+    if (state.open) renderFriendsSheet(root, state, handlers);
+  }
+
+  /** Runs an action against Firebase, showing its failure in the sheet. */
+  async function run(task) {
+    update({ busy: true, error: null });
+    try {
+      await task();
+      update({ busy: false });
+    } catch (error) {
+      update({ busy: false, error: isCancelled(error) ? null : errorText(error) });
+    }
+  }
+
+  async function connect() {
+    if (backend) return;
+    const { createFriendsBackend } = await import('../net/friends-backend.js');
+    backend = createFriendsBackend(config);
+    backend.onUser((user) => run(() => onUser(user)));
+  }
+
+  async function onUser(user) {
+    stopGroup();
+    if (!user) {
+      update({ user: null, phase: 'signedOut' });
+      return;
+    }
+    storage.set(USED_KEY, '1');
+    const name = user.name.slice(0, MAX_NAME_CHARS);
+    update({ user: { ...user, name } });
+    const group = await backend.currentGroup();
+    if (group) watch(group);
+    else update({ phase: 'noGroup', open: state.open || Boolean(state.invite) });
+  }
+
+  function onPositions(raw) {
+    const positions = readPositions(raw);
+    const now = Date.now();
+    for (const position of positions) {
+      if (!isPurgeable(position.t, now) || purged.has(position.uid)) continue;
+      purged.add(position.uid);
+      // Best effort: if the server clock disagrees, the stale entry stays hidden and is retried next visit.
+      backend.purge(state.group, position.uid).catch(() => purged.delete(position.uid));
+    }
+    update({ positions });
+  }
+
+  function watch(group) {
+    stopWatching = backend.watchGroup(group, {
+      onMembers: (raw) => update({ members: readMembers(raw) }),
+      onPositions,
+      onError: (error) => update({ error: errorText(error) }),
+    });
+    update({ phase: 'inGroup', group, invite: state.invite === group ? null : state.invite });
+    if (storage.get(SHARING_KEY) === group) startSharing();
+  }
+
+  /** Stops sharing and listening. Call it before leaving: a listener on a group you left fails. */
+  function stopGroup() {
+    stopSharing();
+    stopWatching?.();
+    stopWatching = null;
+    update({ group: null, members: [], positions: [], phase: state.user ? 'noGroup' : 'signedOut' });
+  }
+
+  async function join(code) {
+    await backend.joinGroup(code, state.user.name);
+    watch(code);
+  }
+
+  function startSharing() {
+    lastSent = null;
+    update({ sharing: true });
+    storage.set(SHARING_KEY, state.group);
+    if (store.get().locating) publishIfDue(store.get().me);
+    else store.set({ locating: true });
+  }
+
+  function stopSharing() {
+    if (!state.sharing) return;
+    update({ sharing: false });
+    storage.set(SHARING_KEY, null);
+    backend.unpublish(state.group).catch((error) => update({ error: errorText(error) }));
+  }
+
+  function publishIfDue(me) {
+    if (!state.sharing || !me) return;
+    const next = { lon: me.lon, lat: me.lat, t: Date.now() };
+    if (!shouldSend(lastSent, next)) return;
+    lastSent = next;
+    const { name, photo } = state.user;
+    backend
+      .publish(state.group, { name, photo, lon: me.lon, lat: me.lat, ele: me.ele })
+      .catch((error) => update({ error: errorText(error) }));
+  }
+
+  const handlers = {
+    close: () => update({ open: false }),
+    signIn() {
+      storage.set(USED_KEY, '1'); // after a redirect sign-in, reconnect as soon as the page loads
+      run(() => backend.signIn());
+    },
+    signOut: () =>
+      run(() => {
+        stopGroup();
+        return backend.signOut();
+      }),
+    create: () => run(() => join(makeGroupCode())),
+    join(input) {
+      const code = normalizeGroupCode(input);
+      if (!code) update({ error: 'El código tiene 8 letras o números, como K7MZ 2QPA.' });
+      else run(() => join(code));
+    },
+    switchToInvite: () =>
+      run(async () => {
+        const [from, target] = [state.group, state.invite];
+        stopGroup();
+        await backend.leaveGroup(from);
+        await join(target);
+      }),
+    leave: () =>
+      run(async () => {
+        const group = state.group;
+        stopGroup();
+        await backend.leaveGroup(group);
+      }),
+    share: (on) => (on ? startSharing() : stopSharing()),
+    invite: () =>
+      run(async () => {
+        const url = `${window.location.origin}${window.location.pathname}?grupo=${state.group}`;
+        if (navigator.share) {
+          await navigator.share({ title: 'Únete a mi grupo en el mapa', url }).catch((error) => {
+            if (error?.name !== 'AbortError') throw error;
+          });
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        update({ copied: true });
+        setTimeout(() => update({ copied: false }), COPIED_MS);
+      }),
+    flyTo(point) {
+      view.flyToPoint(point.x, point.z);
+      if (isMobile()) update({ open: false });
+    },
+  };
+
+  store.subscribe((current, previous) => {
+    if (!state.sharing) return;
+    // GPS off, denied or outside the map: stop sharing and take the marker off the group's maps.
+    if (!current.locating) stopSharing();
+    else if (current.me !== previous.me) publishIfDue(current.me);
+  });
+
+  // Keeps "hace 5 min" current and sends a heartbeat when the GPS is quiet.
+  setInterval(() => {
+    if (state.phase !== 'inGroup') return;
+    update({ tick: Date.now() });
+    publishIfDue(store.get().me);
+  }, TICK_MS);
+
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    update({ open: !state.open });
+    if (state.open && isMobile()) store.set({ panelOpen: false });
+    connect().catch((error) => update({ error: errorText(error) }));
+  });
+  if (storage.get(USED_KEY) || invite) {
+    connect().catch((error) => update({ error: errorText(error) }));
+    if (invite) update({ open: true });
+  }
+}

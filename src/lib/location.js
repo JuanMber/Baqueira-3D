@@ -14,6 +14,8 @@ export function describeLocation(fix, { frame, heightmap, pistes }) {
   const named = pistes.filter((piste) => piste.name);
   const { piste, distance } = inside ? nearestPiste(x, z, named) : { piste: null, distance: Infinity };
   return {
+    lon: fix.lon,
+    lat: fix.lat,
     x,
     z,
     inside,

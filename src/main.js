@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/panel.css';
+import './styles/friends.css';
 
 import { loadMapData } from './data.js';
 import { createStore, readUrlState, writeUrlState } from './store.js';
@@ -13,6 +14,9 @@ import { SUN_SEASONS, formatClock, sunDirection } from './lib/sun.js';
 import { describeLocation, locationErrorText, locationText } from './lib/location.js';
 import { tabOfKind } from './ui/catalog.js';
 import { createLocator } from './ui/locator.js';
+import { createFriends } from './ui/friends.js';
+import { friendsConfig } from './net/firebase-config.js';
+import { normalizeGroupCode } from './lib/friends.js';
 import { createView } from './scene/view.js';
 import { createPanel } from './ui/panel.js';
 import { createCard, createTooltip, findFeature } from './ui/card.js';
@@ -118,6 +122,7 @@ async function start() {
   const view = createView({
     canvas: $('map'),
     labelLayer: $('labels'),
+    avatarLayer: $('avatars'),
     data,
     onPick(selection) {
       store.set(selection ? { selected: selection, tab: tabOfKind(selection.kind) } : { selected: null });
@@ -197,6 +202,18 @@ async function start() {
     }
     renderDock(state);
   });
+
+  // Friends: only when a Firebase project is configured. An invite link carries ?grupo=CODE.
+  const config = friendsConfig();
+  if (config) {
+    const params = new URLSearchParams(window.location.search);
+    const invite = normalizeGroupCode(params.get('grupo'));
+    if (params.has('grupo')) {
+      params.delete('grupo');
+      window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
+    }
+    createFriends({ root: $('friends'), button: $('friends-button'), config, data, store, view, invite });
+  }
 
   bindDock(view, store);
   renderDock(store.get());

@@ -4,6 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { createTerrain } from './terrain.js';
 import { createFeatures, makeMarkers, markerTexture } from './features.js';
 import { createLabels } from './labels.js';
+import { createAvatars } from './avatars.js';
 
 const FOV = 38;
 const MIN_DISTANCE = 500;
@@ -75,13 +76,23 @@ function bindPointer(canvas, { pickAt, onPick, onHover }) {
  * @param {object} options
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.labelLayer
+ * @param {HTMLElement} options.avatarLayer friends' avatars, above the labels
  * @param {object} options.data
  * @param {(selection: object|null) => void} options.onPick
  * @param {(selection: object|null, x: number, y: number) => void} options.onHover
  * @param {(error: Error) => void} options.onError
  * @param {() => number} [options.getInsetLeft] width in px covered by UI on the left
  */
-export function createView({ canvas, labelLayer, data, onPick, onHover, onError, getInsetLeft = () => 0 }) {
+export function createView({
+  canvas,
+  labelLayer,
+  avatarLayer,
+  data,
+  onPick,
+  onHover,
+  onError,
+  getInsetLeft = () => 0,
+}) {
   const { heightmap } = data;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -108,6 +119,7 @@ export function createView({ canvas, labelLayer, data, onPick, onHover, onError,
   });
   const features = createFeatures(data);
   const labels = createLabels(labelLayer, data);
+  const avatars = createAvatars(avatarLayer, heightmap);
   scene.add(terrain.object, features.object);
 
   const size = { width: 1, height: 1 };
@@ -153,6 +165,7 @@ export function createView({ canvas, labelLayer, data, onPick, onHover, onError,
     const settling = keepAboveGround();
     renderer.render(scene, camera);
     labels.update(camera, size.width, size.height);
+    avatars.update(camera, size.width, size.height);
     if (moved || settling || tweens.size > 0) invalidate();
   }
 
@@ -226,6 +239,11 @@ export function createView({ canvas, labelLayer, data, onPick, onHover, onError,
         userMarker.geometry.attributes.position.setXYZ(0, point.x, y, point.z);
         userMarker.geometry.attributes.position.needsUpdate = true;
       }
+      invalidate();
+    },
+    /** @param {object[]} friends see createAvatars().set */
+    setFriends(friends) {
+      avatars.set(friends);
       invalidate();
     },
     flyToPoint: (x, z) => flyTo(new THREE.Vector3(x, 0, z), USER_VIEW_DISTANCE),

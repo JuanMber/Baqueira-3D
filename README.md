@@ -1,6 +1,6 @@
 # Baqueira Beret en 3D
 
-Mapa 3D no oficial de pistas, remontes, sitios para comer y webcams de Baqueira Beret (Val d'Aran), con Baqueira 1500 como punto de partida. Es una web estática: no necesita servidor ni base de datos.
+Mapa 3D no oficial de pistas, remontes, sitios para comer y webcams de Baqueira Beret (Val d'Aran), con Baqueira 1500 como punto de partida. Es una web estática: el mapa no necesita servidor ni base de datos. La función opcional «Amigos» usa Firebase (plan gratuito).
 
 ## Usarlo en local
 
@@ -22,12 +22,27 @@ Se abre en `http://localhost:5184`.
 | `npm run build` | Genera la web en `dist/`, lista para subir a cualquier alojamiento estático |
 | `npm run data` | Vuelve a descargar relieve, ortofoto y trazados, y regenera `public/data/` |
 | `npm run data:build` | Regenera solo `map.json` (por ejemplo, tras editar las webcams) |
+| `npm run emulators` | Emuladores locales de Firebase para probar «Amigos» (abre la app con `?emulador`) |
 
 Los datos ya están incluidos en `public/data/`, así que no hace falta descargarlos para usar el mapa.
 
 ## Publicación
 
 Cada cambio en la rama `main` se publica solo en GitHub Pages mediante `.github/workflows/pages.yml`.
+
+## Amigos (grupo privado)
+
+Cada persona entra con su cuenta de Google, crea un grupo o se une con un código (o con el enlace `?grupo=CÓDIGO`) y decide si comparte su posición. Mientras comparte y está dentro del mapa, su posición se envía al grupo. El grupo ve la última posición hasta medianoche o hasta que deje de compartir. Con la app cerrada o la pantalla bloqueada no se actualiza: es una web, no una app nativa.
+
+Usa un único proyecto de Firebase (plan Spark, gratuito) compartido con Valtho 3D. Para activarlo:
+
+1. En [console.firebase.google.com](https://console.firebase.google.com) crea un proyecto (Google Analytics no hace falta).
+2. **Authentication → Método de inicio de sesión → Google**: actívalo.
+3. **Authentication → Configuración → Dominios autorizados**: añade `juanmber.github.io`.
+4. **Realtime Database → Crear base de datos** (ubicación europea, modo bloqueado). En la pestaña **Reglas**, pega el contenido de `database.rules.json` y publica.
+5. **Configuración del proyecto → Tus apps → Web (`</>`)**: registra una app y copia el objeto `firebaseConfig` en `src/net/firebase-config.js` (`FIREBASE_CONFIG`). Son identificadores públicos; la protección la dan las reglas.
+
+Mientras `FIREBASE_CONFIG` sea `null`, el botón «Amigos» no aparece. El plan gratuito admite 100 conexiones simultáneas.
 
 ## Webcams
 

@@ -20,7 +20,7 @@ const map = { frame, heightmap, pistes };
 describe('describeLocation', () => {
   test('places the fix and finds the nearest named piste', () => {
     const location = describeLocation({ lon: 6.04, lat: 44.97, accuracy: 7.6 }, map);
-    expect(location).toMatchObject({ inside: true, ele: 2300, accuracy: 8 });
+    expect(location).toMatchObject({ lon: 6.04, lat: 44.97, inside: true, ele: 2300, accuracy: 8 });
     expect(location.x).toBeCloseTo(40);
     expect(location.z).toBeCloseTo(30);
     expect(location.nearest).toEqual({ name: 'Pla de Baqueira', distance: 50 });

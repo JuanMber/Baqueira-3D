@@ -1,0 +1,41 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "group": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/)"
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "groups": {
+      "$code": {
+        ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{8}$/)",
+        "members": {
+          ".read": "auth != null && data.child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+          }
+        },
+        "positions": {
+          ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists() && (auth.uid === $uid || (!newData.exists() && data.child('t').val() < now - 43200000))",
+            ".validate": "newData.hasChildren(['name', 'lon', 'lat', 't'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "ele": { ".validate": "newData.isNumber()" },
+            "t": { ".validate": "newData.val() === now" },
+            "photo": { ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 500" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

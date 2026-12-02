@@ -12,11 +12,13 @@
     <main class="stage">
       <canvas id="map" aria-label="Mapa 3D de Baqueira Beret"></canvas>
       <div id="labels" class="labels" aria-hidden="true"></div>
+      <div id="avatars" class="labels" aria-hidden="true"></div>
       <p id="status" class="status" role="status">Cargando relieve y pistas…</p>
     </main>
 
     <aside id="panel" class="panel" aria-label="Pistas y remontes"></aside>
     <section id="card" class="card" aria-live="polite" hidden></section>
+    <section id="friends" class="friends" aria-label="Amigos" hidden></section>
 
     <nav class="dock" aria-label="Vista del mapa">
       <div class="segmented" role="group" aria-label="Temporada">
@@ -42,6 +44,9 @@
       <button type="button" data-action="rotate-right" aria-label="Girar a la derecha">↻</button>
       <button type="button" data-action="north" aria-label="Orientar al norte">N</button>
       <button type="button" data-action="locate" aria-label="Mi ubicación" aria-pressed="false" title="Mi ubicación">◎</button>
+      <button type="button" id="friends-button" class="tools__friends" aria-label="Amigos" aria-controls="friends" aria-expanded="false" title="Amigos" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><path d="M2.8 19c.6-3.4 3-5.3 6.2-5.3s5.6 1.9 6.2 5.3z" fill="currentColor"/><circle cx="16.6" cy="9" r="2.6" fill="currentColor" opacity=".55"/><path d="M15.8 13.9c2.9.1 4.9 1.8 5.4 5.1h-4.4c-.2-2-.6-3.6-1-5.1z" fill="currentColor" opacity=".55"/></svg>
+      </button>
     </nav>
 
     <p class="hint">Arrastra para moverte · botón derecho o dos dedos para girar · clic en una pista o remonte</p>

@@ -1,0 +1,329 @@
+/* Friends: avatars on the map, the "Amigos" button and its sheet. */
+
+/* Avatar pinned over the terrain: disc, name tag, stem ending at the position. */
+.avatar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: -50% -100%;
+  transition: opacity var(--fast) var(--ease);
+}
+
+.avatar::after {
+  content: '';
+  width: 2px;
+  height: 9px;
+  background: var(--ink);
+}
+
+.avatar[data-fresh='false'] {
+  opacity: 0.62;
+}
+
+.avatar__disc {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: var(--avatar, var(--ink));
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: var(--shadow-key);
+}
+
+.avatar__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar__name {
+  margin-top: 2px;
+  padding: 0 5px 1px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+
+/* Button in the camera tools, with the number of friends on the map */
+.tools__friends {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.tools__friends[aria-expanded='true'] {
+  color: var(--paper);
+  background: var(--ink) !important;
+}
+
+.tools__friends:not([data-count=''])[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-family: var(--font-data);
+  font-size: 0.62rem;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
+  color: #fff;
+  background: var(--select);
+  border-radius: 8px;
+}
+
+/* Sheet */
+.friends {
+  position: fixed;
+  right: calc(var(--edge) + 56px);
+  bottom: calc(var(--edge) + 26px);
+  z-index: 4;
+  width: min(340px, calc(100vw - var(--edge) * 2));
+  max-height: calc(100dvh - var(--edge) * 2 - 26px);
+  padding: var(--space-4);
+  overflow-y: auto;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-top: 6px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sheet);
+  animation: card-in 260ms var(--ease);
+}
+
+.friends__head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.friends__title {
+  margin: 2px 0 0;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.friends__note {
+  margin: var(--space-3) 0;
+  font-size: var(--text-base);
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+.friends__label {
+  font-family: var(--font-data);
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.friends__button {
+  width: 100%;
+  padding: 9px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.friends__button--primary {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.friends__button--ghost {
+  background: transparent;
+}
+
+.friends__button--primary:hover:not(:disabled) {
+  color: var(--ink);
+  background: transparent;
+}
+
+.friends__button--ghost:hover:not(:disabled) {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.friends__button--link {
+  width: auto;
+  padding: 2px 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  letter-spacing: 0;
+  text-decoration: underline;
+  text-transform: none;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+}
+
+.friends__button--link:hover:not(:disabled) {
+  color: var(--select);
+}
+
+.friends__button:disabled {
+  cursor: progress;
+  opacity: 0.55;
+}
+
+.friends__join {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.friends__code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font-family: var(--font-data);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: #fff;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+}
+
+.friends__join .friends__button,
+.friends__group .friends__button,
+.friends__invite .friends__button {
+  width: auto;
+  padding: 7px 14px;
+}
+
+.friends__group {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-4) 0 var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.friends__group-code {
+  flex: 1;
+  font-family: var(--font-data);
+  font-size: 1.3rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.friends__invite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  background: #fff;
+  border-left: 3px solid var(--select);
+}
+
+.friends__share {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  cursor: pointer;
+  background: var(--paper-deep);
+  border-radius: var(--radius);
+}
+
+.friends__share input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: #2f7bff;
+}
+
+.friends__share-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.friends__share-title {
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.friends__share-note {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.friends__list {
+  margin: var(--space-3) calc(var(--space-4) * -1) 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.friends__member[data-fresh='false'] .avatar__disc {
+  opacity: 0.55;
+}
+
+.friends__member:disabled {
+  cursor: default;
+}
+
+.friends__member:disabled:hover {
+  padding-left: var(--space-4);
+  background: none;
+}
+
+.friends__foot {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+
+.friends__error {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .friends {
+    top: auto;
+    right: var(--edge);
+    bottom: var(--edge);
+    left: var(--edge);
+    width: auto;
+    max-height: 72dvh;
+  }
+}
